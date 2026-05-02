@@ -1,0 +1,22 @@
+# 依赖（体积大、勿提交；部署时在 server 目录执行 npm install）
+node_modules/
+**/node_modules/
+
+# 环境变量与日志
+.env
+.env.*
+*.log
+npm-debug.log*
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# 可选：本地打包/备份（勿误传）
+*.zip
+*.7z

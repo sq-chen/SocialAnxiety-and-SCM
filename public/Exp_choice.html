@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8"> 
+    <title>Exp_choice</title>
+</head>
+<body>
+
+<script src="jsptb.js"></script>
+
+
+<script>
+//get participant ID and gender
+var sub = prompt("请输入您的被试号:");  //被试费每200点增1元
+var gender = prompt("请输入您的性别（男：1，女：2）");
+
+
+async function uploadData(formData, fileName) {
+  // 与当前页面同源（例如 http://服务器:3000），部署换 IP/域名不必改这里
+  await fetch('/uploadCSV', {
+      method: 'POST',
+      body: formData,
+      mode: 'cors'
+  })
+  .then(response => response.text())
+  .then(result => console.log(`Result for ${fileName}:`, result))
+  .catch(error => console.error(`Error for ${fileName}:`, error));
+}
+
+async function saveData(data, fileName) {
+  const blob = new Blob([data], { type: 'text/csv' });
+  const formData = new FormData();
+  formData.append('csvFile', blob, fileName);
+
+  await uploadData(formData, fileName);
+}
+
+
+async function runExperiment(isPractice) {
+  //Open an on screen window with a gray background color: 
+  const [width, height] = GetWindowResolution();
+  const [x, y] = [width/2, height/2];
+  OpenWindow(width, height, "#E6E6E6", debug = false);
+  HideCursor();
+
+  //define path
+  const stimuliPath = '/sub' + sub + '/stimuli.js';
+  const practicePath = gender == "1" ? 'Stimuli/Female_faces' : 'Stimuli/Male_faces';
+  const mainPath = gender == "1" ? 'Stimuli/Male_faces' : 'Stimuli/Female_faces';
+
+  if(isPractice){
+    path = practicePath;
+  }
+  else{
+    path = mainPath;
+  }
+
+  const jsPath = path + stimuliPath;
+
+  // get social space,reward space and used_conditions
+  var reward_space;
+  var social_space;
+  var used_conditions;
+  var scriptElement = document.createElement("script");
+  scriptElement.src = jsPath;
+
+  scriptElement.onload = function() {
+    reward_space = stimuli.reward_space;
+    social_space = stimuli.social_space;
+    used_conditions = stimuli.used_conditions;
+  };
+  document.head.appendChild(scriptElement);
+
+  //define some basic information
+  const fileNamePrefix = isPractice ? "practice" : "main";
+  const ntrials = 180;
+  const trialperblock = isPractice ? 5 : 45; //5：45
+  const blocks = isPractice ? 1 : 4; //1：4
+  const maxRespTime = 5;
+  const introd_1 = '欢迎参加本实验!\n\n'+
+                   '本实验一共包括两种角色A、B\n\n角色A的任务是完成记忆任务，'+
+                   '根据其表现,奖励不同的点数(表现越好点数越多)\n\n'+
+                   '角色A需与陌生人(角色B)分配这些点数奖励,由角色A自行决定分配比例高低。\n\n'+
+                   '总体来说，所有角色A在每轮记忆任务中，平均获得的点数奖励大约是25点,\n\n'+
+                   '平均分配给他人的比例大约是25%,平均他人分到的奖励为6点。'; 
+  const introd_2 = '你的身份是角色B\n\n'+
+                   '在每个实验环节中，你将看到两名角色A的照片，你的任务是从中选择一名角色A\n\n'+
+                   '选择之后你会看到该名角色A在这一环节中\n\n总共拥有的点数S\n\n愿意与你分享收益的比例P%\n\n以及你在该环节能得到的点数S×P%(整数)\n\n'+
+                   '实验结束后，这些累加的点数将被转成现金作为额外的报酬。';
+  const introd_3 = '值得注意的是,你能获得的点数同时与两方面有关:\n\n'+
+                   '不同的角色A在每轮游戏中所拥有的点数S取决于该名角色A的个人能力;\n\n'+
+                   '不同的角色A愿意与他人分享其收益的比例P%取决于该名角色A的个人意愿\n\n'+
+                   '在看到照片后，尽可能快做出反应(4s内)，通过按左右键进行选择。\n\n'+
+                   '选择之后，被选中的照片会被黑色方框标记，选择不能更改，请谨慎做出选择\n\n'+
+                   '如对规则有疑惑，请联系主试';
+  const intros = [introd_1, introd_2, introd_3];
+  const introd_space_1 = '按空格键进入下一页说明';
+  const introd_space_2 = '按空格键开始练习部分';
+  const introd_spaces = [introd_space_1, introd_space_1, introd_space_2];
+  const text_feedbackpower = '一共拥有的奖励为';
+  const text_feedbackaffiliation = '愿意与你分享比例';
+  const text_start = '实验即将开始，请集中注意力';
+  const text_noresponse = '没有在规定时间内按键';
+  const text_rest = '休息一下，若休息结束，请按空格键进入下一轮';
+  let Data = [];
+  let otherData = [];
+  var reward_sum=[];
+  
+  const face_index = [[1,1],[1,2],[1,3],[2,1],[2,2],[2,3],[3,1],[3,2],[3,3]];
+
+
+  // position of two options
+
+  const leftplace = [x-340, y-120];
+  const rightplace = [x+140, y-120];
+
+  var leftsquare=[x-400, y-180, 320, 370];  
+  var rightsquare=[x+80, y-180, 320, 370];
+
+  // positon of feedback pictures
+  const feedback_p1 = [x-400,y-220];
+  const feedback_p2 = [x-400,y-20];
+  const feedback_p3 = [x-440,y+180];
+
+  // position of feedback words
+  const feedback_w1 = y-200;
+  const feedback_w2 = y;
+  const sub_balance = sub % 2;
+
+  //introduction
+  if(isPractice){
+    DrawText("指导语", x, y - 280, "black", "center", 50, "宋体");
+  for (let i = 0; i < intros.length; i++) {
+    DrawText(intros[i], x, y - 200, "black", "center", 30, "宋体");
+    DrawText(introd_spaces[i], x, y + 280, "black", "center", 30, "宋体");
+    await Flip();
+    await KbWait("Space");
+
+    while (Object.keys(jsptb.kbState).includes("Space")) {
+        await WaitMillis(100);  
+    }
+   }
+  }
+
+  for(blocknum=1; blocknum <= blocks; blocknum++) 
+  {
+    if(blocknum % 2==sub_balance)
+    {
+      Posi_power_word = feedback_w1;
+      Posi_power_pic = feedback_p1;
+      Posi_affil_word = feedback_w2;
+      Posi_affil_pic = feedback_p2;
+    }
+    else
+    {
+      Posi_power_word = feedback_w2;
+      Posi_power_pic = feedback_p2;
+      Posi_affil_word = feedback_w1;
+      Posi_affil_pic = feedback_p1;
+    }   
+
+    // remind of beginning
+    DrawText(text_start, x, y, "black", "center", 60, "宋体");
+    Block_starttime = await Flip();
+    await WaitSecs(2);
+    
+    reward_sum.push([]);
+
+    for (let i = 1; i <= trialperblock; i++) 
+    {
+      let opt_l_affi = face_index[used_conditions[(blocknum-1)*trialperblock+i-1][0]-1][0];
+      let opt_l_powe = face_index[used_conditions[(blocknum-1)*trialperblock+i-1][0]-1][1];
+      let leftFileName = `Neutral_Affili${opt_l_affi}Power${opt_l_powe}.jpg`;
+
+      let opt_r_affi = face_index[used_conditions[(blocknum-1)*trialperblock+i-1][1]-1][0];
+      let opt_r_powe = face_index[used_conditions[(blocknum-1)*trialperblock+i-1][1]-1][1];
+      let rightFileName = `Neutral_Affili${opt_r_affi}Power${opt_r_powe}.jpg`;
+
+      //1.show options
+      DrawLine(x, y-20, x, y+20, "black", 5);
+      DrawLine(x-20, y, x+20, y, "black", 5);
+      var leftpic = await LoadImage(path + '/sub' + sub + '/' + leftFileName, false);
+      var rightpic = await LoadImage(path + '/sub' + sub + '/' + rightFileName, false);
+      DrawImage(leftpic, [], leftplace);
+      DrawImage(rightpic, [], rightplace);
+      t = await Flip();
+      var options_showtime = t 
+      while (1){
+        var kbState = await KbCheck();
+        var keys = Object.keys(kbState)[0];
+        
+        if (keys != undefined){
+          var keyIsDown = true;
+        }
+        else{
+          var keyIsDown = false;
+        }
+        
+        if ((GetMillis() - t)/1000 > maxRespTime||keyIsDown)
+        {
+          break;
+        } 
+      } 
+
+      if (keyIsDown)
+      {
+        rt = (GetMillis()-t);
+        if(keys == 'ArrowLeft'){
+          var choice = 0;     //record subject's choice，0 means left  need to be print as outcome
+          var squareplace = leftsquare; 
+          var choice_pic = leftpic;
+          var choice_affiliation = face_index[0,used_conditions[(blocknum-1)*trialperblock+i-1][0]-1][0] ;//1,2,3=low,mid,hight
+          var choice_power = face_index[used_conditions[(blocknum-1)*trialperblock+i-1][0]-1][1];
+        }
+            else if (keys == 'ArrowRight')
+            {
+              var choice = 1 //record subject's choice,1 means right
+              var squareplace = rightsquare; 
+              var choice_pic = rightpic;
+              var choice_affiliation = face_index[0,used_conditions[(blocknum-1)*trialperblock+i-1][1]-1][0] ;//1,2,3=low,mid,hight
+              var choice_power = face_index[used_conditions[(blocknum-1)*trialperblock+i-1][1]-1][1];
+            }
+                else if (keys == "Esc")
+                {
+                  CloseWindow()
+                }
+                    else
+                    {
+                      var choice = 99; //record subject's choice,99 means subject press other keys
+                      var squareplace=[];
+                      var choice_pic=[];
+                    }   
+      }
+      else
+      {
+        choice = 999; //no choice
+      }
+      
+      //2.show response
+      if (choice <= 1)
+      {
+        DrawLine(x, y-20, x, y+20, "black", 5);
+        DrawLine(x-20, y, x+20, y, "black", 5);
+        leftpic = await LoadImage(path + '/sub' + sub + '/' + leftFileName, false);
+        rightpic = await LoadImage(path + '/sub' + sub + '/' + rightFileName, false);
+        DrawImage(leftpic, [], leftplace);
+        DrawImage(rightpic, [], rightplace);
+        FrameRect(squareplace[0], squareplace[1], squareplace[2], squareplace[3], "black", 3);
+        let StartTime = await Flip();
+        await WaitSecs(0.3);
+
+        //3.show fixation jitter 600-800ms
+        let pIFI = 0.2*Math.random()+0.6;
+        DrawLine(x, y-20, x, y+20, "black", 5);
+        DrawLine(x-20, y, x+20, y, "black", 5);
+        await Flip();
+        await WaitSecs(pIFI);
+        
+
+        //4.show feedback
+        //reward/power/affiliation feedback
+        var reward = reward_space[choice_affiliation-1][choice_power-1][(blocknum-1)*trialperblock+i-1];
+        reward_sum[blocknum-1][i-1] = reward;
+        var power = social_space[choice_affiliation-1][choice_power-1][(blocknum-1)*trialperblock+i-1][1];
+        var affiliation=social_space[choice_affiliation-1][choice_power-1][(blocknum-1)*trialperblock+i-1][0]*100;
+        let reward_str = reward.toString();
+        let power_str = power.toString();
+        let affiliation_str = affiliation.toFixed(0);
+        //reward feedback
+        DrawText("此轮选择你得到奖励"+reward_str+"点", x-250, y+200, "black", "left", 55,"宋体");
+        //power feedback
+        const scaleWidth = choice_pic.width * 0.5;
+        const scaleHeight = choice_pic.height * 0.5; 
+        DrawImage(choice_pic, [], [Posi_power_pic[0], Posi_power_pic[1], scaleWidth, scaleHeight]);
+        DrawText(text_feedbackpower + power_str + "点", x-250, Posi_power_word, "black", "left", 55,"宋体");
+        //affiliation feedback
+        DrawImage(choice_pic, [], [Posi_affil_pic[0], Posi_affil_pic[1], scaleWidth, scaleHeight]);
+        DrawText(text_feedbackaffiliation + affiliation_str + "%", x-250, Posi_affil_word, "black", "left", 55,"宋体");
+        var feedback_showtime = await Flip();
+        await WaitSecs(3);
+
+        //record data
+        if (choice<=1){
+          var trialData = 
+              {
+                blocknum: blocknum,
+                choice: choice,
+                choice_affiliation: choice_affiliation,
+                choice_power: choice_power,
+                reward: reward,
+                affiliation: affiliation.toFixed(2),
+                power: power,
+                rt: rt.toFixed(4),
+                opt_l_affi: opt_l_affi,
+                opt_l_powe: opt_l_powe,
+                opt_r_affi: opt_r_affi,
+                opt_r_powe: opt_r_powe,
+                options_showtime: options_showtime.toFixed(2),
+                feedback_showtime: feedback_showtime.toFixed(2),
+              };
+              Data.push(trialData); 
+      }
+    }
+
+      else
+      {
+        DrawText(text_noresponse, x, y, "black", "center", 50, "宋体");
+        feedback_showtime = await Flip();
+        await WaitSecs(0.5);
+        
+        if(Data.length === 0 || Data[Data.length - 1].blocknum !== blocknum || Data[Data.length - 1].options_showtime !== options_showtime.toFixed(2)){
+        var trialData = 
+          {
+            blocknum: blocknum,
+            choice: choice,
+            choice_affiliation: 99,
+            choice_power: 99,
+            reward: 99,
+            affiliation: 99,
+            power: 99,
+            rt: -99,
+            opt_l_affi: 99,
+            opt_l_powe: 99,
+            opt_r_affi: 99,
+            opt_r_powe: 99,
+            options_showtime: options_showtime.toFixed(2),
+            feedback_showtime: feedback_showtime.toFixed(2),
+          };
+      }
+      Data.push(trialData);      
+      }
+  }
+
+      //5.show fixation jitter 800-1000ms
+      let pIFI = 0.2*Math.random()+0.8;
+      DrawLine(x, y-20, x, y+20, "black", 5);
+      DrawLine(x-20, y, x+20, y, "black", 5);
+      await Flip();
+      await WaitSecs(pIFI);  
+    if(blocknum != blocks){
+      DrawText(text_rest, x, y, "black", "center", 60, "宋体");
+      await Flip();
+      await KbWait();
+    }
+  }
+  
+  //Exp end
+  function sumOfArray(arr) {
+  let sum = 0;
+  console.log(reward_sum);
+  for (let i = 0; i < arr.length; i++) {
+    for (let j = 0; j < arr[i].length; j++) {
+      console.log(arr[i][j]);
+      if (arr[i][j]!==undefined){
+      sum += arr[i][j];
+      }
+    }
+  }
+  return sum;
+}
+var point = sumOfArray(reward_sum);
+  if (isPractice){
+    DrawText("练习部分结束\n\n若有疑问，请联系主试\n\n若无疑问，按空格键进入正式实验", x, y-100, "black", "center", 50, "宋体");
+  }
+  else{
+    DrawText("实验结束，感谢您的参与", x, y-100, "black", "center", 50, "宋体");
+    DrawText("您一共得到的点数:"+point.toString(), x, y, "black", "center", 50, "宋体");
+  }
+  await Flip();
+
+  var otherdata = {
+    point: point,
+    Block_starttime:Block_starttime,
+  }
+  otherData.push(otherdata);    
+
+  let allDataCSV = ArrayToCSV(Data, ["blocknum", "choice", "choice_affiliation", "choice_power", "reward", "affiliation", "power", "rt", "opt_l_affi", "opt_l_powe", "opt_r_affi", "opt_r_powe", "options_showtime", "feedback_showtime"]);
+  let otherCSV = ArrayToCSV(otherData, ["point","Block_starttime"]);
+
+  await saveData(allDataCSV, `${fileNamePrefix}_SCM_${sub}.csv`);
+  await saveData(otherCSV, `${fileNamePrefix}_SCM_${sub}_other.csv`);
+}
+
+window.onload = async function() {
+    await runExperiment(true);
+    await KbWait("Space");
+    CloseWindow();
+    await runExperiment(false);
+    ShowCursor();
+};
+
+
+
+</script>
+
+
+
+
+</body>
+</html>
